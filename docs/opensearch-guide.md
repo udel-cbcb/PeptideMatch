@@ -113,7 +113,15 @@ java -cp $JAR $MAIN query -q VWLRRCT -e -o out.txt      # L/I equivalence
 java -cp $JAR $MAIN query -Q peptides.fasta -o out.txt  # from a FASTA file
 ```
 
-`index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`. `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
+```bash
+# Small test index: 3 primary shards, no replicas
+java -cp $JAR $MAIN index -d data/inputs/uniprot_sprot_2026_03.fasta --source sp \
+  --index-name peptidematch_test --shards 3 --replicas 0
+```
+
+`--shards` and `--replicas` apply only when the index is created. If the index already exists they are ignored, and the shard count of an existing index cannot be changed without splitting or re-indexing. The force merge after indexing targets one segment per shard, so it follows `--shards`.
+
+`index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`, `--shards N` (default 16), `--replicas N` (default 1). `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
 
 ## Versioned Indexes and Aliases
 
@@ -144,7 +152,7 @@ The `_aliases`, `_cat`, `_forcemerge` and index-creation REST endpoints are the 
 Differences from the Elasticsearch scripts:
 
 - They use `opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar` (found relative to the script).
-- Settings can be overridden from the environment: `OS_HOST` (default `localhost:9200`), `ALIAS_NAME`, `DATA_DIR`, `JAR_PATH` for `update-index-os.sh`; `JAR`, `SPROT`, `TREMBL`, `LOG` for `reindex-os.sh`.
+- Settings can be overridden from the environment: `OS_HOST` (default `localhost:9200`), `ALIAS_NAME`, `DATA_DIR`, `JAR_PATH`, `SHARDS` (default 16), `REPLICAS` (default 1) for `update-index-os.sh`; `JAR`, `SPROT`, `TREMBL`, `LOG`, `SHARDS`, `REPLICAS` for `reindex-os.sh`. For example `SHARDS=4 REPLICAS=0 ./update-index-os.sh --version 2026_06`.
 - `update-index-os.sh` no longer creates the index with `curl` from a mapping file (`index-mapping.json` does not exist in the repository). The indexer creates the index from `IndexConfig.getIndexMapping()` on the first `index` run.
 - `update-index-os.sh` still uses `grep -oP` to auto-detect the UniProt version, which needs GNU grep; on macOS pass `--version` explicitly.
 
@@ -204,7 +212,7 @@ The `index` form parameter also lets you query a specific index on the productio
 
 - **Security:** the Docker example in this guide disables the security plugin, which is fine for development only. On a production cluster keep security on, use `opensearch.scheme=https`, and set `opensearch.username` and `opensearch.password` in `opensearch.properties`. If the cluster uses a certificate from a private CA, import it into the JVM truststore used by Tomcat, because the client does not skip certificate verification.
 - **Memory:** set the OpenSearch heap with `OPENSEARCH_JAVA_OPTS` (or `jvm.options`) to at most half of the machine's RAM, and keep the data directory on fast local disk. The full TrEMBL index is very large, so size the disk with room for two index versions during an update.
-- **Shards and replicas:** the mapping in `IndexConfig` creates 16 primary shards and 1 replica. On a single node the replica can never be assigned and the index reports yellow health; this does not affect searching. Change `number_of_shards` / `number_of_replicas` in `IndexConfig` before indexing if your cluster differs.
+- **Shards and replicas:** the mapping in `IndexConfig` creates 16 primary shards and 1 replica. On a single node the replica can never be assigned and the index reports yellow health; this does not affect searching. Set `--shards` and `--replicas` on the `index` command (or `SHARDS` / `REPLICAS` for the scripts) to match your cluster; the defaults are 16 and 1.
 - **Timeouts:** the client waits up to 10 minutes for a response. A reverse proxy in front of OpenSearch must not cut connections sooner.
 
 ### Moving an existing Elasticsearch deployment to OpenSearch

@@ -12,6 +12,12 @@ public class IndexConfig {
 
     public static final String INDEX_NAME = "peptidematch";
 
+    /** Default number of primary shards for a new index. */
+    public static final int DEFAULT_SHARDS = 16;
+
+    /** Default number of replicas per primary shard for a new index. */
+    public static final int DEFAULT_REPLICAS = 1;
+
     /**
      * Returns the ElasticSearch index mapping as a JSON string.
      *
@@ -24,11 +30,34 @@ public class IndexConfig {
      * saving ~50% storage by avoiding duplicate sequence data.
      */
     public static String getIndexMapping() {
-        return """
+        return getIndexMapping(DEFAULT_SHARDS, DEFAULT_REPLICAS);
+    }
+
+    /**
+     * Returns the index mapping with the given shard and replica counts.
+     * The counts only take effect when an index is created; the shard count cannot be
+     * changed afterwards without splitting or re-indexing.
+     *
+     * @param shards   number of primary shards (at least 1)
+     * @param replicas number of replicas per primary shard (0 or more)
+     */
+    public static String getIndexMapping(int shards, int replicas) {
+        if (shards < 1) {
+            throw new IllegalArgumentException("shards must be at least 1: " + shards);
+        }
+        if (replicas < 0) {
+            throw new IllegalArgumentException("replicas must not be negative: " + replicas);
+        }
+        return MAPPING_TEMPLATE
+                .replace("@SHARDS@", Integer.toString(shards))
+                .replace("@REPLICAS@", Integer.toString(replicas));
+    }
+
+    private static final String MAPPING_TEMPLATE = """
                 {
                   "settings": {
-                    "number_of_shards": 16,
-                    "number_of_replicas": 1,
+                    "number_of_shards": @SHARDS@,
+                    "number_of_replicas": @REPLICAS@,
                     "analysis": {
                       "analyzer": {
                         "peptide_ngram": {
@@ -86,5 +115,4 @@ public class IndexConfig {
                   }
                 }
                 """;
-    }
 }

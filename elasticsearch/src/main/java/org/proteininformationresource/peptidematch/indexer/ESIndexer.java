@@ -44,6 +44,8 @@ public class ESIndexer {
     private final int bulkBatchSize;
     private final String indexName;
     private String sourceType = "tr"; // default to TrEMBL
+    private int shards = IndexConfig.DEFAULT_SHARDS;
+    private int replicas = IndexConfig.DEFAULT_REPLICAS;
     private long indexedCount = 0;
     private long errorCount = 0;
 
@@ -65,6 +67,30 @@ public class ESIndexer {
         return indexName;
     }
 
+    /** Number of primary shards used when the index is created (default 16). */
+    public void setShards(int shards) {
+        if (shards < 1) {
+            throw new IllegalArgumentException("shards must be at least 1: " + shards);
+        }
+        this.shards = shards;
+    }
+
+    /** Number of replicas per primary shard used when the index is created (default 1). */
+    public void setReplicas(int replicas) {
+        if (replicas < 0) {
+            throw new IllegalArgumentException("replicas must not be negative: " + replicas);
+        }
+        this.replicas = replicas;
+    }
+
+    public int getShards() {
+        return shards;
+    }
+
+    public int getReplicas() {
+        return replicas;
+    }
+
     public void setSourceType(String sourceType) {
         this.sourceType = sourceType;
     }
@@ -84,8 +110,8 @@ public class ESIndexer {
             }
         }
 
-        logger.info("Creating index '{}'...", indexName);
-        String mappingJson = IndexConfig.getIndexMapping();
+        logger.info("Creating index '{}' ({} shards, {} replicas)...", indexName, shards, replicas);
+        String mappingJson = IndexConfig.getIndexMapping(shards, replicas);
         client.indices().create(CreateIndexRequest.of(c -> c
                 .index(indexName)
                 .withJson(new java.io.StringReader(mappingJson))
@@ -344,15 +370,15 @@ public class ESIndexer {
     }
 
     /**
-     * Force merge the index to 16 segments (1 per shard) for optimal search performance.
+     * Force merge the index to one segment per shard for optimal search performance.
      * Call this after bulk indexing is complete.
      */
     public void optimizeIndex() {
-        logger.info("Force merging index '{}' to 16 segments (1 per shard)...", indexName);
+        logger.info("Force merging index '{}' to {} segments (1 per shard)...", indexName, shards);
         try {
             client.indices().forcemerge(f -> f
                 .index(indexName)
-                .maxNumSegments(16L)
+                .maxNumSegments((long) shards)
             );
             logger.info("Index optimized.");
         } catch (Exception e) {
@@ -367,6 +393,8 @@ public class ESIndexer {
      *   --delete-existing   Delete and recreate the index before indexing
      *   --batch-size N      Bulk batch size (default: 5000)
      *   --optimize          Force merge index after indexing
+     *   --shards N          Primary shards for a new index (default: 16)
+     *   --replicas N        Replicas per primary shard for a new index (default: 1)
      */
     public static void main(String[] args) throws Exception {
         if (args.length < 1) {
@@ -374,6 +402,8 @@ public class ESIndexer {
             System.err.println("  --delete-existing   Delete and recreate index");
             System.err.println("  --batch-size N      Bulk batch size (default: 5000)");
             System.err.println("  --optimize          Force merge after indexing");
+            System.err.println("  --shards N          Primary shards for a new index (default: 16)");
+            System.err.println("  --replicas N        Replicas per primary shard for a new index (default: 1)");
             System.exit(1);
         }
 
@@ -382,6 +412,8 @@ public class ESIndexer {
         int batchSize = DEFAULT_BULK_BATCH_SIZE;
         boolean optimize = false;
         String source = "tr";
+        int shards = IndexConfig.DEFAULT_SHARDS;
+        int replicas = IndexConfig.DEFAULT_REPLICAS;
 
         for (int i = 1; i < args.length; i++) {
             switch (args[i]) {
@@ -389,11 +421,15 @@ public class ESIndexer {
                 case "--batch-size" -> batchSize = Integer.parseInt(args[++i]);
                 case "--optimize" -> optimize = true;
                 case "--source" -> source = args[++i];
+                case "--shards" -> shards = Integer.parseInt(args[++i]);
+                case "--replicas" -> replicas = Integer.parseInt(args[++i]);
             }
         }
 
         ElasticsearchClient client = ESClientFactory.createClient();
         ESIndexer indexer = new ESIndexer(client, batchSize);
+        indexer.setShards(shards);
+        indexer.setReplicas(replicas);
         indexer.createIndex(deleteExisting);
         indexer.indexDataFile(new File(dataFilePath), source);
         if (optimize) {

@@ -58,4 +58,27 @@ class IndexConfigTest {
     void testIndexName() {
         assertEquals("peptidematch", IndexConfig.INDEX_NAME);
     }
+
+    @Test
+    void testDefaultShardAndReplicaCounts() {
+        String mapping = IndexConfig.getIndexMapping();
+        assertTrue(mapping.contains("\"number_of_shards\": 16"));
+        assertTrue(mapping.contains("\"number_of_replicas\": 1"));
+        assertEquals(mapping, IndexConfig.getIndexMapping(IndexConfig.DEFAULT_SHARDS, IndexConfig.DEFAULT_REPLICAS));
+    }
+
+    @Test
+    void testCustomShardAndReplicaCounts() {
+        String mapping = IndexConfig.getIndexMapping(3, 0);
+        assertTrue(mapping.contains("\"number_of_shards\": 3"));
+        assertTrue(mapping.contains("\"number_of_replicas\": 0"));
+        assertFalse(mapping.contains("@SHARDS@"));
+        assertFalse(mapping.contains("@REPLICAS@"));
+    }
+
+    @Test
+    void testInvalidShardAndReplicaCountsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> IndexConfig.getIndexMapping(0, 1));
+        assertThrows(IllegalArgumentException.class, () -> IndexConfig.getIndexMapping(1, -1));
+    }
 }

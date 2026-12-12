@@ -136,6 +136,11 @@ java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.Pep
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
   -d /path/to/uniprot_sprot.fasta --batch-size 10000
 
+# Custom shard and replica counts for a new index (defaults: 16 shards, 1 replica).
+# Only applied when the index is created; ignored if it already exists.
+java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
+  -d /path/to/uniprot_sprot.fasta --shards 3 --replicas 0
+
 # Index Swiss-Prot (sets sptr=sp)
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
   -d /path/to/uniprot_sprot.fasta --source sp
@@ -617,7 +622,7 @@ ESSearchService.SearchResult result = searchService.searchByPeptide(
 | `ESIndexer(client, batchSize)` | Constructor with batch size |
 | `createIndex(deleteExisting)` | Create index (optionally delete first) |
 | `indexDataFile(fastaFile)` | Index a FASTA file |
-| `optimizeIndex()` | Force-merge to 16 segments (1 per shard) for optimal search performance (fault-tolerant, logs warning on failure) |
+| `optimizeIndex()` | Force-merge to one segment per shard (16 by default; follows `--shards`) for optimal search performance (fault-tolerant, logs warning on failure) |
 | `getIndexedCount()` | Number of indexed documents |
 | `parseRecord(header, sequence)` | Parse FASTA header into a document map |
 | `close()` | Close the client |

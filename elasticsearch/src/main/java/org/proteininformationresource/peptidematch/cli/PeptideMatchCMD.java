@@ -55,6 +55,8 @@ public class PeptideMatchCMD {
         int batchSize = 5000;
         String source = "tr";
         String indexName = IndexConfig.INDEX_NAME;
+        int shards = IndexConfig.DEFAULT_SHARDS;
+        int replicas = IndexConfig.DEFAULT_REPLICAS;
 
         for (int i = 1; i < args.length; i++) {
             switch (args[i]) {
@@ -63,6 +65,8 @@ public class PeptideMatchCMD {
                 case "--batch-size" -> batchSize = Integer.parseInt(args[++i]);
                 case "--source" -> source = args[++i];
                 case "--index-name" -> indexName = args[++i];
+                case "--shards" -> shards = Integer.parseInt(args[++i]);
+                case "--replicas" -> replicas = Integer.parseInt(args[++i]);
                 case "-h", "--help" -> { printUsage(); return; }
             }
         }
@@ -80,6 +84,8 @@ public class PeptideMatchCMD {
 
         ElasticsearchClient client = ESClientFactory.createClient();
         ESIndexer indexer = new ESIndexer(client, batchSize, indexName);
+        indexer.setShards(shards);
+        indexer.setReplicas(replicas);
         indexer.createIndex(deleteExisting);
 
         long start = System.currentTimeMillis();
@@ -243,6 +249,9 @@ public class PeptideMatchCMD {
               --batch-size <N>            Bulk batch size (default: 5000)
               --source <sp|tr>            Source type: sp=Swiss-Prot, tr=TrEMBL (default: tr)
               --index-name <name>         Index name (default: peptidematch)
+              --shards <N>                Primary shards for a new index (default: 16)
+              --replicas <N>              Replicas per primary shard for a new index (default: 1)
+                                          (shards/replicas apply only when the index is created)
 
             Query options:
               -q, --query <peptides>      Comma-separated peptide sequences

@@ -20,6 +20,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OS_HOST="${OS_HOST:-localhost:9200}"
 ALIAS_NAME="${ALIAS_NAME:-peptidematch_current}"
 DATA_DIR="${DATA_DIR:-/data/chenc/2026/PeptideMatch/data/inputs}"
+SHARDS="${SHARDS:-16}"        # primary shards for the new index
+REPLICAS="${REPLICAS:-1}"      # replicas per primary shard
 JAR_PATH="${JAR_PATH:-${SCRIPT_DIR}/opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar}"
 FTP_BASE="https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete"
 KEEP_VERSIONS=3  # Keep last N versions for rollback
@@ -109,10 +111,10 @@ if [ "$DRY_RUN" = true ]; then
     else
         echo "1. Skip download (using pre-existing files)"
     fi
-    echo "2. Create index: ${INDEX_NAME}"
+    echo "2. Create index: ${INDEX_NAME} (${SHARDS} shards, ${REPLICAS} replicas)"
     echo "3. Index Swiss-Prot data"
     echo "4. Index TrEMBL data"
-    echo "5. Forcemerge to 16 segments"
+    echo "5. Forcemerge to ${SHARDS} segments"
     echo "6. Swap alias ${ALIAS_NAME} to point to ${INDEX_NAME}"
     echo "7. Clean up old indexes (keep last ${KEEP_VERSIONS})"
     exit 0
@@ -161,7 +163,8 @@ java -cp "$JAR_PATH" org.proteininformationresource.peptidematch.cli.PeptideMatc
     -d "uniprot_sprot_${VERSION}.fasta" \
     --source sp \
     --index-name "$INDEX_NAME" \
-    --batch-size 5000
+    --batch-size 5000 \
+    --shards "$SHARDS" --replicas "$REPLICAS"
 
 # Step 4: Index TrEMBL data
 log "Step 4: Indexing TrEMBL data..."
@@ -170,11 +173,12 @@ java -cp "$JAR_PATH" org.proteininformationresource.peptidematch.cli.PeptideMatc
     -d "uniprot_trembl_${VERSION}.fasta" \
     --source tr \
     --index-name "$INDEX_NAME" \
-    --batch-size 5000
+    --batch-size 5000 \
+    --shards "$SHARDS" --replicas "$REPLICAS"
 
 # Step 5: Forcemerge
-log "Step 5: Forcemerging to 16 segments..."
-curl -X POST "http://${OS_HOST}/${INDEX_NAME}/_forcemerge?max_num_segments=16"
+log "Step 5: Forcemerging to ${SHARDS} segments (1 per shard)..."
+curl -X POST "http://${OS_HOST}/${INDEX_NAME}/_forcemerge?max_num_segments=${SHARDS}"
 
 # Step 6: Swap alias (atomic operation)
 log "Step 6: Swapping alias ${ALIAS_NAME} to ${INDEX_NAME}..."
