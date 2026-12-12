@@ -370,15 +370,16 @@ public class ESIndexer {
     }
 
     /**
-     * Force merge the index to one segment per shard for optimal search performance.
+     * Force merge the index to a single segment in each shard for optimal search performance.
+     * Note that max_num_segments applies per shard, not to the index as a whole.
      * Call this after bulk indexing is complete.
      */
     public void optimizeIndex() {
-        logger.info("Force merging index '{}' to {} segments (1 per shard)...", indexName, shards);
+        logger.info("Force merging index '{}' to 1 segment per shard ({} shards)...", indexName, shards);
         try {
             client.indices().forcemerge(f -> f
                 .index(indexName)
-                .maxNumSegments((long) shards)
+                .maxNumSegments(1L)
             );
             logger.info("Index optimized.");
         } catch (Exception e) {

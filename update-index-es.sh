@@ -112,7 +112,7 @@ if [ "$DRY_RUN" = true ]; then
     echo "2. Create index: ${INDEX_NAME} (${SHARDS} shards, ${REPLICAS} replicas)"
     echo "3. Index Swiss-Prot data"
     echo "4. Index TrEMBL data"
-    echo "5. Forcemerge to ${SHARDS} segments"
+    echo "5. Forcemerge to 1 segment per shard"
     echo "6. Swap alias ${ALIAS_NAME} to point to ${INDEX_NAME}"
     echo "7. Clean up old indexes (keep last ${KEEP_VERSIONS})"
     exit 0
@@ -176,8 +176,8 @@ java -cp "$JAR_PATH" org.proteininformationresource.peptidematch.cli.PeptideMatc
     --shards "$SHARDS" --replicas "$REPLICAS"
 
 # Step 5: Forcemerge
-log "Step 5: Forcemerging to ${SHARDS} segments (1 per shard)..."
-curl -X POST "http://${ES_HOST}/${INDEX_NAME}/_forcemerge?max_num_segments=${SHARDS}"
+log "Step 5: Forcemerging to 1 segment per shard..."
+curl -X POST "http://${ES_HOST}/${INDEX_NAME}/_forcemerge?max_num_segments=1"
 
 # Step 6: Swap alias (atomic operation)
 log "Step 6: Swapping alias ${ALIAS_NAME} to ${INDEX_NAME}..."

@@ -282,7 +282,7 @@ PeptideMatch supports zero-downtime index updates using Elasticsearch aliases. W
                               ↓
 ┌─────────────────────────────────────────────────────────────────┐
 │  4. FORCE MERGE                                                 │
-│  curl -X POST "localhost:9200/peptidematch_2026_04/_forcemerge?max_num_segments=16"
+│  curl -X POST "localhost:9200/peptidematch_2026_04/_forcemerge?max_num_segments=1"
 └─────────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────────┐
@@ -392,7 +392,7 @@ curl -s 'localhost:9090/peptidematchws/asyncrest/jobs/PM...'
 #### Step 4: Force Merge
 
 ```bash
-curl -X POST "localhost:9200/peptidematch_2026_04/_forcemerge?max_num_segments=16"
+curl -X POST "localhost:9200/peptidematch_2026_04/_forcemerge?max_num_segments=1"
 ```
 
 #### Step 5: Swap Alias (Zero-Downtime)
@@ -622,7 +622,7 @@ ESSearchService.SearchResult result = searchService.searchByPeptide(
 | `ESIndexer(client, batchSize)` | Constructor with batch size |
 | `createIndex(deleteExisting)` | Create index (optionally delete first) |
 | `indexDataFile(fastaFile)` | Index a FASTA file |
-| `optimizeIndex()` | Force-merge to one segment per shard (16 by default; follows `--shards`) for optimal search performance (fault-tolerant, logs warning on failure) |
+| `optimizeIndex()` | Force-merge to a single segment in each shard (`max_num_segments=1`, which applies per shard) for optimal search performance (fault-tolerant, logs warning on failure) |
 | `getIndexedCount()` | Number of indexed documents |
 | `parseRecord(header, sequence)` | Parse FASTA header into a document map |
 | `close()` | Close the client |

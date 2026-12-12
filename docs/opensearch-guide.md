@@ -119,7 +119,7 @@ java -cp $JAR $MAIN index -d data/inputs/uniprot_sprot_2026_03.fasta --source sp
   --index-name peptidematch_test --shards 3 --replicas 0
 ```
 
-`--shards` and `--replicas` apply only when the index is created. If the index already exists they are ignored, and the shard count of an existing index cannot be changed without splitting or re-indexing. The force merge after indexing targets one segment per shard, so it follows `--shards`.
+`--shards` and `--replicas` apply only when the index is created. If the index already exists they are ignored, and the shard count of an existing index cannot be changed without splitting or re-indexing. The force merge after indexing merges each shard down to a single segment (`max_num_segments=1`; the setting applies per shard, not to the whole index).
 
 `index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`, `--shards N` (default 16), `--replicas N` (default 1). `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
 
