@@ -681,7 +681,7 @@ cp peptidematchwses/target/peptidematchws.war $CATALINA_HOME/webapps/peptidematc
 - Requires **Tomcat 10.x+** (Tomcat 9 uses `javax.servlet` and is not compatible)
 - Ensure `config.properties` is in classpath (already inside `WEB-INF/classes` in WAR)
 - Ensure work directory (`/tmp/peptidematch-jobs`) is writable by Tomcat process
-- Set `ES_HOST` and `ES_PORT` in `config.properties` or via environment variables
+- The Elasticsearch connection is read from `elasticsearch.properties` on the classpath (keys `elasticsearch.host`, `elasticsearch.port`, `elasticsearch.scheme`, and optionally `elasticsearch.username` / `elasticsearch.password`). Without your own copy the web service uses the one bundled in the `elasticsearch` jar, which points at `localhost:9200`. To change it, add an `elasticsearch.properties` to `peptidematchwses/src/main/resources/` before building, or place one in the deployed `WEB-INF/classes/`. Environment variables and the `es.*` entries in `config.properties` are not read.
 
 ### Running Two Servers (Production + Testing)
 
