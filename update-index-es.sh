@@ -150,15 +150,10 @@ else
 fi
 
 # Step 2: Create new index
-log "Step 2: Creating index ${INDEX_NAME}..."
-if ! index_exists "$INDEX_NAME"; then
-    curl -X PUT "http://${ES_HOST}/${INDEX_NAME}" \
-        -H 'Content-Type: application/json' \
-        -d @/data/chenc/2026/PeptideMatch/elasticsearch/src/main/resources/index-mapping.json
-    log "Index ${INDEX_NAME} created"
-else
-    log "Index ${INDEX_NAME} already exists"
-fi
+# The indexer creates the index with the mapping from IndexConfig.getIndexMapping()
+# (and the SHARDS / REPLICAS settings) when it does not exist yet, so nothing needs
+# to be done here.
+log "Step 2: Index ${INDEX_NAME} will be created by the indexer (mapping from IndexConfig)"
 
 # Step 3: Index Swiss-Prot data
 log "Step 3: Indexing Swiss-Prot data..."
