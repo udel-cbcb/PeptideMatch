@@ -164,8 +164,12 @@ Differences from the Elasticsearch scripts:
 cd peptidematchwsos && mvn jetty:run
 
 # Production (Tomcat 10+; the WAR uses jakarta.servlet)
-cp peptidematchwsos/target/peptidematchws.war $CATALINA_HOME/webapps/peptidematch.war
+# The file name sets the context path:
+cp peptidematchwsos/target/peptidematchws.war $CATALINA_HOME/webapps/                # -> /peptidematchws/asyncrest/
+cp peptidematchwsos/target/peptidematchws.war $CATALINA_HOME/webapps/ROOT.war        # -> /asyncrest/ (the production path)
 ```
+
+Do not deploy it as `peptidematchws.war` on a Tomcat that already runs the legacy Solr `peptidematchws` webapp: it would replace it.
 
 The endpoints, parameters and response formats are identical to the Elasticsearch service:
 
@@ -184,7 +188,7 @@ The web services (`peptidematchwsos`, `peptidematchwses`) follow the Peptide Sea
 | `GET /jobs/{jobId}` | `303 See Other` with `Retry-After: 30` while running (and for an unknown job); `200` `text/plain` with comma-separated accessions when finished. |
 | `GET /jobs/{jobId}/parameters` | `200` `text/plain` with exactly `QueryPetides:<peptides>`, `TaxonIds:<ids>`, `lEqi:Y\|N` and `swissProtOnly:Y\|N` on separate lines (the misspelling `QueryPetides` is the production one). Unknown job: `303` with `Retry-After: 30`. |
 
-The services are mounted under `/asyncrest/` inside their web application. To get the production path `/asyncrest/`, deploy the WAR as the root web application (`ROOT.war`).
+The services are mounted under `/asyncrest/` inside their web application. To get the production path `/asyncrest/` either deploy the WAR as the root web application (`ROOT.war`), or keep a named WAR such as `peptidematchws.war` and have the reverse proxy map `/asyncrest/` to `/peptidematchws/asyncrest/`. The `Location` header of a job is built from the request URL, so behind a proxy check that it carries the public host and path (this has not been tested).
 
 Two requirements on the data:
 
@@ -202,7 +206,7 @@ These notes cover running `peptidematchwsos` on Tomcat against an OpenSearch clu
 ### Tomcat
 
 - Use **Tomcat 10.x or later**. The WAR uses `jakarta.servlet`; Tomcat 9 will not load it.
-- Build with `cd peptidematchwsos && mvn clean package -DskipTests`, then copy `target/peptidematchws.war` to `$CATALINA_HOME/webapps/`. Renaming it (for example `peptidematch.war`) changes the context path.
+- Build with `cd peptidematchwsos && mvn clean package -DskipTests`, then copy `target/peptidematchws.war` to `$CATALINA_HOME/webapps/`. The WAR file name sets the context path: `peptidematchws.war` is served under `/peptidematchws/`, `ROOT.war` at the root, and a rename such as `peptidematch.war` gives `/peptidematch/`.
 - The Tomcat user must be able to write to the work directory (`workdir` in `config.properties`, default `/tmp/peptidematch-jobs`), where each job's `log.json` and `report.txt` are written.
 - **OpenSearch connection settings** come from `opensearch.properties` inside the WAR (`WEB-INF/classes/opensearch.properties`). Environment variables are not read. To change the host, port, scheme or credentials either edit the file before building, or edit it in the deployed `webapps/<name>/WEB-INF/classes/` directory and restart the web application. Redeploying the WAR overwrites such an edit.
 - The `index.name` entry in `config.properties` is not used by the service. The index is chosen as described below.
