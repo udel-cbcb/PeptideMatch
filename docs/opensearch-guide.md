@@ -165,6 +165,61 @@ curl -X POST 'localhost:9090/peptidematchws/asyncrest' \
   -d 'peps=VWLRRCT&swissprot=Y&format=json'
 ```
 
+## Production Deployment
+
+These notes cover running `peptidematchwsos` on Tomcat against an OpenSearch cluster, and moving an existing Elasticsearch deployment over. The Tomcat steps below have not been run; the service itself was tested under Jetty (see Status).
+
+### Tomcat
+
+- Use **Tomcat 10.x or later**. The WAR uses `jakarta.servlet`; Tomcat 9 will not load it.
+- Build with `cd peptidematchwsos && mvn clean package -DskipTests`, then copy `target/peptidematchws.war` to `$CATALINA_HOME/webapps/`. Renaming it (for example `peptidematch.war`) changes the context path.
+- The Tomcat user must be able to write to the work directory (`workdir` in `config.properties`, default `/tmp/peptidematch-jobs`), where each job's `log.json` and `report.txt` are written.
+- **OpenSearch connection settings** come from `opensearch.properties` inside the WAR (`WEB-INF/classes/opensearch.properties`). Environment variables are not read. To change the host, port, scheme or credentials either edit the file before building, or edit it in the deployed `webapps/<name>/WEB-INF/classes/` directory and restart the web application. Redeploying the WAR overwrites such an edit.
+- The `index.name` entry in `config.properties` is not used by the service. The index is chosen as described below.
+
+### Choosing the index
+
+In priority order:
+
+1. The system property `-Dindex.name=...`, set for Tomcat with `CATALINA_OPTS` (for example in `$CATALINA_BASE/bin/setenv.sh`): `CATALINA_OPTS="$CATALINA_OPTS -Dindex.name=peptidematch_2026_06"`.
+2. The `index` form parameter on a request.
+3. The default alias `peptidematch_current`.
+
+For normal operation leave the system property unset so the service follows the alias and index updates need no restart.
+
+### Production and test instances
+
+To validate a new index before switching the alias, run a second instance pinned to it, as in the Elasticsearch setup:
+
+```bash
+# Test instance: separate Tomcat (or Jetty) on another port, pinned to the new index
+CATALINA_OPTS="-Dindex.name=peptidematch_2026_06" ...     # or: mvn jetty:run -Djetty.port=9091 -Dindex.name=peptidematch_2026_06
+
+curl -X POST 'localhost:9091/peptidematchws/asyncrest' -d 'peps=VWLRRCT'
+```
+
+The `index` form parameter also lets you query a specific index on the production instance without a second server: `-d 'peps=VWLRRCT&index=peptidematch_2026_06'`.
+
+### OpenSearch cluster
+
+- **Security:** the Docker example in this guide disables the security plugin, which is fine for development only. On a production cluster keep security on, use `opensearch.scheme=https`, and set `opensearch.username` and `opensearch.password` in `opensearch.properties`. If the cluster uses a certificate from a private CA, import it into the JVM truststore used by Tomcat, because the client does not skip certificate verification.
+- **Memory:** set the OpenSearch heap with `OPENSEARCH_JAVA_OPTS` (or `jvm.options`) to at most half of the machine's RAM, and keep the data directory on fast local disk. The full TrEMBL index is very large, so size the disk with room for two index versions during an update.
+- **Shards and replicas:** the mapping in `IndexConfig` creates 16 primary shards and 1 replica. On a single node the replica can never be assigned and the index reports yellow health; this does not affect searching. Change `number_of_shards` / `number_of_replicas` in `IndexConfig` before indexing if your cluster differs.
+- **Timeouts:** the client waits up to 10 minutes for a response. A reverse proxy in front of OpenSearch must not cut connections sooner.
+
+### Moving an existing Elasticsearch deployment to OpenSearch
+
+OpenSearch cannot read Elasticsearch data directories or snapshots, so the index is rebuilt from the UniProt FASTA files. The Elasticsearch deployment can stay up throughout.
+
+1. Start OpenSearch. If it runs on the same machine as Elasticsearch, give it another port, because both default to 9200 (`http.port` for OpenSearch, and `opensearch.port` in `opensearch.properties`).
+2. Build the `opensearch` and `peptidematchwsos` modules.
+3. Index with `./update-index-os.sh --version <release> --skip-download` (or `./reindex-os.sh`), setting `OS_HOST` if you are not on `localhost:9200`. TrEMBL takes many hours; run it under `nohup` or `screen`.
+4. Deploy `peptidematchwsos` as a second instance on a different port and compare its results with the Elasticsearch service for a set of peptides, with and without L/I equivalence and the Swiss-Prot and isoform filters.
+5. When the results agree, point the production port or reverse proxy at the OpenSearch instance, and keep Elasticsearch running for a while so you can switch back.
+6. From then on update with `update-index-os.sh`. The Elasticsearch scripts (`update-index-es.sh`, `reindex-es.sh`) must no longer be run against the production alias.
+
+Clients do not change: the REST endpoints, parameters and response formats are identical.
+
 ## Programmatic Use
 
 ```java
