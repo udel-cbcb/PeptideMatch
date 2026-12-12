@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Integration tests against a real OpenSearch instance.
- * Requires OpenSearch running on localhost:9200 (or set OS_HOST/OS_PORT).
+ * Requires OpenSearch running on localhost:9200 (or configure opensearch.properties on the classpath).
  *
  * Uses a separate test index to avoid interfering with production data.
  * To test against production alias, set system property: -Dtest.index=peptidematch_current
