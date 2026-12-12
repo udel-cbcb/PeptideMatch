@@ -39,3 +39,9 @@ nohup.out
 create_data/REAME
 create_data/REAME.txt
 index_data/readme.txt
+
+# Maven shade plugin output
+dependency-reduced-pom.xml
+
+# Editor settings
+.vscode/
