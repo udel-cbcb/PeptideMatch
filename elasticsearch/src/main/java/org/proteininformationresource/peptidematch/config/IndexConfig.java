@@ -13,7 +13,7 @@ public class IndexConfig {
     public static final String INDEX_NAME = "peptidematch";
 
     /** Default number of primary shards for a new index. */
-    public static final int DEFAULT_SHARDS = 16;
+    public static final int DEFAULT_SHARDS = 8;
 
     /** Default number of replicas per primary shard for a new index. */
     public static final int DEFAULT_REPLICAS = 1;

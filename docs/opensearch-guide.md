@@ -121,7 +121,7 @@ java -cp $JAR $MAIN index -d data/inputs/uniprot_sprot_2026_03.fasta --source sp
 
 `--shards` and `--replicas` apply only when the index is created. If the index already exists they are ignored, and the shard count of an existing index cannot be changed without splitting or re-indexing. The force merge after indexing merges each shard down to a single segment (`max_num_segments=1`; the setting applies per shard, not to the whole index).
 
-`index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`, `--shards N` (default 16), `--replicas N` (default 1). `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
+`index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`, `--shards N` (default 8), `--replicas N` (default 1). `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
 
 ## Versioned Indexes and Aliases
 
@@ -152,8 +152,9 @@ The `_aliases`, `_cat`, `_forcemerge` and index-creation REST endpoints are the 
 Differences from the Elasticsearch scripts:
 
 - They use `opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar` (found relative to the script).
-- Settings can be overridden from the environment: `OS_HOST` (default `localhost:9200`), `ALIAS_NAME`, `DATA_DIR`, `JAR_PATH`, `SHARDS` (default 16), `REPLICAS` (default 1) for `update-index-os.sh`; `JAR`, `SPROT`, `TREMBL`, `LOG`, `SHARDS`, `REPLICAS` for `reindex-os.sh`. For example `SHARDS=4 REPLICAS=0 ./update-index-os.sh --version 2026_06`.
+- Settings can be overridden from the environment: `OS_HOST` (default `localhost:9200`), `ALIAS_NAME`, `DATA_DIR`, `JAR_PATH`, `SHARDS` (default 8), `REPLICAS` (default 1) for `update-index-os.sh`; `INCLUDE_ISOFORMS` (default `true`) for `update-index-os.sh`; `JAR`, `SPROT`, `TREMBL`, `VARSPLIC`, `LOG`, `SHARDS`, `REPLICAS` for `reindex-os.sh`. For example `SHARDS=4 REPLICAS=0 ./update-index-os.sh --version 2026_06`.
 - `update-index-os.sh` no longer creates the index with `curl` from a mapping file (`index-mapping.json` does not exist in the repository). The indexer creates the index from `IndexConfig.getIndexMapping()` on the first `index` run.
+- Both scripts also index the Swiss-Prot isoform file `uniprot_sprot_varsplic.fasta` (step 3b), as the production service does. `update-index-os.sh` downloads it as `uniprot_sprot_varsplic_<version>.fasta`; set `INCLUDE_ISOFORMS=false` to skip it. `reindex-os.sh` indexes `$VARSPLIC` if the file exists and logs a warning if it does not.
 - `update-index-os.sh` still uses `grep -oP` to auto-detect the UniProt version, which needs GNU grep; on macOS pass `--version` explicitly.
 
 ## Web Service (peptidematchwsos)
@@ -170,8 +171,29 @@ The endpoints, parameters and response formats are identical to the Elasticsearc
 
 ```bash
 curl -X POST 'localhost:9090/peptidematchws/asyncrest' \
-  -d 'peps=VWLRRCT&swissprot=Y&format=json'
+  -d 'peps=VWLRRCT&spOnly=on&format=json'
 ```
+
+## Compatibility with the production service
+
+The web services (`peptidematchwsos`, `peptidematchwses`) follow the Peptide Search asynchronous REST API of the production service (`https://peptidesearch.uniprot.org/asyncrest/`), so that the production service can be replaced without changing clients.
+
+| Request | Behaviour |
+|---|---|
+| `POST /asyncrest/` with `peps`, `taxIds`, `lEQi`, `spOnly` | `202 Accepted` and a `Location` header with the job URL. `peps` and `taxIds` are comma or newline separated; `lEQi` and `spOnly` accept `on` or `Y`. `swissprot` is accepted as an alias of `spOnly`. |
+| `GET /jobs/{jobId}` | `303 See Other` with `Retry-After: 30` while running (and for an unknown job); `200` `text/plain` with comma-separated accessions when finished. |
+| `GET /jobs/{jobId}/parameters` | `200` `text/plain` with exactly `QueryPetides:<peptides>`, `TaxonIds:<ids>`, `lEqi:Y\|N` and `swissProtOnly:Y\|N` on separate lines (the misspelling `QueryPetides` is the production one). Unknown job: `303` with `Retry-After: 30`. |
+
+The services are mounted under `/asyncrest/` inside their web application. To get the production path `/asyncrest/`, deploy the WAR as the root web application (`ROOT.war`).
+
+Two requirements on the data:
+
+- **Isoforms:** the production service returns isoform accessions (for example `P63038-2`) even for Swiss-Prot-only searches, so the index must contain `uniprot_sprot_varsplic.fasta`. `update-index-os.sh` and `reindex-os.sh` index it by default (see Scripts).
+- **Same release:** compare results only against an index built from the same UniProt release as the production service.
+
+How this was checked: the same requests were sent to `https://peptidesearchtest.uniprot.org/asyncrest/` and to a local `peptidematchwsos` and `peptidematchwses` (Swiss-Prot plus isoforms, 8 shards). The status codes, content types, `Retry-After` values, the `/parameters` text and the accession sets were identical in all cases (the doc example, two peptides, taxon filter with L/I equivalence, empty and lowercase peptides, a bad taxon id and unknown job ids). Not compared: TrEMBL results without `spOnly`, and the HTML error pages (the status codes match).
+
+The optional `/jobs/{jobId}/json` and the `format`, `isoform` and `index` form parameters are extensions that the production service does not have.
 
 ## Production Deployment
 
@@ -212,7 +234,7 @@ The `index` form parameter also lets you query a specific index on the productio
 
 - **Security:** the Docker example in this guide disables the security plugin, which is fine for development only. On a production cluster keep security on, use `opensearch.scheme=https`, and set `opensearch.username` and `opensearch.password` in `opensearch.properties`. If the cluster uses a certificate from a private CA, import it into the JVM truststore used by Tomcat, because the client does not skip certificate verification.
 - **Memory:** set the OpenSearch heap with `OPENSEARCH_JAVA_OPTS` (or `jvm.options`) to at most half of the machine's RAM, and keep the data directory on fast local disk. The full TrEMBL index is very large, so size the disk with room for two index versions during an update.
-- **Shards and replicas:** the mapping in `IndexConfig` creates 16 primary shards and 1 replica. On a single node the replica can never be assigned and the index reports yellow health; this does not affect searching. Set `--shards` and `--replicas` on the `index` command (or `SHARDS` / `REPLICAS` for the scripts) to match your cluster; the defaults are 16 and 1.
+- **Shards and replicas:** the mapping in `IndexConfig` creates 8 primary shards and 1 replica. On a single node the replica can never be assigned and the index reports yellow health; this does not affect searching. Set `--shards` and `--replicas` on the `index` command (or `SHARDS` / `REPLICAS` for the scripts) to match your cluster; the defaults are 16 and 1.
 - **Timeouts:** the client waits up to 10 minutes for a response. A reverse proxy in front of OpenSearch must not cut connections sooner.
 
 ### Moving an existing Elasticsearch deployment to OpenSearch
@@ -226,7 +248,7 @@ OpenSearch cannot read Elasticsearch data directories or snapshots, so the index
 5. When the results agree, point the production port or reverse proxy at the OpenSearch instance, and keep Elasticsearch running for a while so you can switch back.
 6. From then on update with `update-index-os.sh`. The Elasticsearch scripts (`update-index-es.sh`, `reindex-es.sh`) must no longer be run against the production alias.
 
-Clients do not change: the REST endpoints, parameters and response formats are identical.
+Clients do not change: the REST endpoints, parameters and response formats are identical (see Compatibility with the production service).
 
 ## Programmatic Use
 

@@ -136,7 +136,7 @@ java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.Pep
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
   -d /path/to/uniprot_sprot.fasta --batch-size 10000
 
-# Custom shard and replica counts for a new index (defaults: 16 shards, 1 replica).
+# Custom shard and replica counts for a new index (defaults: 8 shards, 1 replica).
 # Only applied when the index is created; ignored if it already exists.
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
   -d /path/to/uniprot_sprot.fasta --shards 3 --replicas 0
@@ -144,6 +144,11 @@ java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.Pep
 # Index Swiss-Prot (sets sptr=sp)
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
   -d /path/to/uniprot_sprot.fasta --source sp
+
+# Index Swiss-Prot isoforms (uniprot_sprot_varsplic.fasta); the production service returns
+# isoform accessions such as P63038-2, so update-index-es.sh and reindex-es.sh index this file too
+java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
+  -d /path/to/uniprot_sprot_varsplic.fasta --source sp
 
 # Index TrEMBL (sets sptr=tr)
 java -cp peptidematch-es.jar org.proteininformationresource.peptidematch.cli.PeptideMatchCMD index \
@@ -731,7 +736,8 @@ Content-Type: application/x-www-form-urlencoded
 | `peps` | string | required | Peptide sequence(s), newline or comma separated |
 | `taxIds` | string | empty | Taxonomy ID(s), comma separated (e.g., `9606,10090`) |
 | `lEQi` | string | `N` | L/I equivalence: `Y` or `ON` to enable |
-| `swissprot` | string | `N` | `Y` to filter Swiss-Prot only, `N` for all |
+| `spOnly` | string | `N` | `on` or `Y` to filter Swiss-Prot only (the production parameter name) |
+| `swissprot` | string | `N` | Alias of `spOnly` |
 | `isoform` | string | empty | `N` to exclude isoforms, `Y` to include, empty for all |
 | `format` | string | `ac` | `ac` for comma-separated accessions, `json` for full JSON |
 | `index` | string | `peptidematch_current` | Index name or alias (e.g., `peptidematch_2026_03`) |
@@ -742,7 +748,7 @@ Content-Type: application/x-www-form-urlencoded
 ```bash
 # Submit query
 curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \
-  -d 'peps=LLALLAL&taxIds=&lEQi=N&swissprot=Y'
+  -d 'peps=LLALLAL&taxIds=&lEQi=N&spOnly=on'
 
 # Returns: Location: http://localhost:9090/peptidematchws/asyncrest/jobs/PM20260905...
 ```
@@ -752,12 +758,14 @@ curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \
 ```
 GET /peptidematchwses/asyncrest/jobs/{jobId}
 GET /peptidematchwses/asyncrest/jobs/{jobId}/json
+GET /peptidematchwses/asyncrest/jobs/{jobId}/parameters
 ```
 
 | Path | Description |
 |------|-------------|
 | `/jobs/{jobId}` | Returns comma-separated ACs (default) |
 | `/jobs/{jobId}/json` | Returns full JSON records (only if job was submitted with `format=json`) |
+| `/jobs/{jobId}/parameters` | Returns the job's query parameters as plain text (`QueryPetides:`, `TaxonIds:`, `lEqi:`, `swissProtOnly:`), as the production service does |
 
 **Response while running**: `303 See Other` with `Retry-After: 30` header.
 
@@ -813,11 +821,11 @@ curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \
 
 # Swiss-Prot only, human proteins
 curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \
-  -d 'peps=III&lEQi=Y&swissprot=Y&taxIds=9606'
+  -d 'peps=III&lEQi=Y&spOnly=on&taxIds=9606'
 
 # Full JSON output
 curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \
-  -d 'peps=LLALLAL&swissprot=Y&format=json'
+  -d 'peps=LLALLAL&spOnly=on&format=json'
 
 # Multiple peptides
 curl -X POST 'localhost:9090/peptidematchws/asyncrest/' \

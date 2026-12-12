@@ -62,7 +62,7 @@ class IndexConfigTest {
     @Test
     void testDefaultShardAndReplicaCounts() {
         String mapping = IndexConfig.getIndexMapping();
-        assertTrue(mapping.contains("\"number_of_shards\": 16"));
+        assertTrue(mapping.contains("\"number_of_shards\": 8"));
         assertTrue(mapping.contains("\"number_of_replicas\": 1"));
         assertEquals(mapping, IndexConfig.getIndexMapping(IndexConfig.DEFAULT_SHARDS, IndexConfig.DEFAULT_REPLICAS));
     }

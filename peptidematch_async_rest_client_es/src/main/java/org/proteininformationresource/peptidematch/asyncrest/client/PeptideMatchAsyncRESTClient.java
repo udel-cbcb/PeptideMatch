@@ -31,7 +31,16 @@ public class PeptideMatchAsyncRESTClient {
         this.client = ClientBuilder.newClient();
     }
 
+    /** Submits a job that searches all sequences (no Swiss-Prot restriction). */
     public String submitJob(String peptides, String taxonIds, String leqi) {
+        return submitJob(peptides, taxonIds, leqi, false);
+    }
+
+    /**
+     * Submits a job. When spOnly is true the "spOnly=on" form parameter is sent, which
+     * restricts the search to Swiss-Prot (same parameter as the production service).
+     */
+    public String submitJob(String peptides, String taxonIds, String leqi, boolean spOnly) {
         System.out.println(new Date() + " Submitting job to: " + serviceUrl);
 
         WebTarget target = client.target(serviceUrl);
@@ -42,6 +51,9 @@ public class PeptideMatchAsyncRESTClient {
         }
         if (leqi != null) {
             form.param("lEQi", leqi);
+        }
+        if (spOnly) {
+            form.param("spOnly", "on");
         }
 
         Response response = target
@@ -92,6 +104,10 @@ public class PeptideMatchAsyncRESTClient {
         return params;
     }
 
+    public void close() {
+        client.close();
+    }
+
     private static void writeToFile(String fileName, String content) {
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
             writer.write(content);
@@ -107,10 +123,11 @@ public class PeptideMatchAsyncRESTClient {
             String taxonIds = args.length > 2 ? args[2] : "9606,10090";
             String leqi = args.length > 3 ? args[3] : "on";
             String outputFile = args.length > 4 ? args[4] : DEFAULT_OUTPUT_FILE;
+            boolean spOnly = args.length > 5 ? Boolean.parseBoolean(args[5]) : true;
 
             PeptideMatchAsyncRESTClient client = new PeptideMatchAsyncRESTClient(serviceUrl);
 
-            String jobLink = client.submitJob(peptides, taxonIds, leqi);
+            String jobLink = client.submitJob(peptides, taxonIds, leqi, spOnly);
 
             String params = client.getParameters(jobLink);
             System.out.println("Parameters:\n" + params);

@@ -249,7 +249,7 @@ public class PeptideMatchCMD {
               --batch-size <N>            Bulk batch size (default: 5000)
               --source <sp|tr>            Source type: sp=Swiss-Prot, tr=TrEMBL (default: tr)
               --index-name <name>         Index name (default: peptidematch)
-              --shards <N>                Primary shards for a new index (default: 16)
+              --shards <N>                Primary shards for a new index (default: 8)
               --replicas <N>              Replicas per primary shard for a new index (default: 1)
                                           (shards/replicas apply only when the index is created)
 

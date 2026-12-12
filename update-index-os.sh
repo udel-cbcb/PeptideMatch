@@ -20,11 +20,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OS_HOST="${OS_HOST:-localhost:9200}"
 ALIAS_NAME="${ALIAS_NAME:-peptidematch_current}"
 DATA_DIR="${DATA_DIR:-/data/chenc/2026/PeptideMatch/data/inputs}"
-SHARDS="${SHARDS:-16}"        # primary shards for the new index
+SHARDS="${SHARDS:-8}"        # primary shards for the new index
 REPLICAS="${REPLICAS:-1}"      # replicas per primary shard
 JAR_PATH="${JAR_PATH:-${SCRIPT_DIR}/opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar}"
 FTP_BASE="https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete"
 KEEP_VERSIONS=3  # Keep last N versions for rollback
+INCLUDE_ISOFORMS="${INCLUDE_ISOFORMS:-true}"  # also index Swiss-Prot isoforms (uniprot_sprot_varsplic.fasta)
 
 # Parse arguments
 DRY_RUN=false
@@ -113,6 +114,7 @@ if [ "$DRY_RUN" = true ]; then
     fi
     echo "2. Create index: ${INDEX_NAME} (${SHARDS} shards, ${REPLICAS} replicas)"
     echo "3. Index Swiss-Prot data"
+    if [ "$INCLUDE_ISOFORMS" = true ]; then echo "3b. Index Swiss-Prot isoforms (varsplic)"; fi
     echo "4. Index TrEMBL data"
     echo "5. Forcemerge to 1 segment per shard"
     echo "6. Swap alias ${ALIAS_NAME} to point to ${INDEX_NAME}"
@@ -133,6 +135,10 @@ if [ "$SKIP_DOWNLOAD" = true ]; then
     fi
     log "FASTA files found:"
     ls -lh uniprot_sprot_${VERSION}.fasta uniprot_trembl_${VERSION}.fasta
+    if [ "$INCLUDE_ISOFORMS" = true ] && [ ! -f "uniprot_sprot_varsplic_${VERSION}.fasta" ]; then
+        log "Error: uniprot_sprot_varsplic_${VERSION}.fasta not found in ${DATA_DIR} (set INCLUDE_ISOFORMS=false to skip isoforms)"
+        exit 1
+    fi
 else
     if [ ! -f "uniprot_sprot_${VERSION}.fasta" ]; then
         log "Downloading uniprot_sprot.fasta.gz..."
@@ -148,6 +154,16 @@ else
         gunzip -k "uniprot_trembl_${VERSION}.fasta.gz"
     else
         log "TrEMBL FASTA already exists, skipping download"
+    fi
+
+    if [ "$INCLUDE_ISOFORMS" = true ]; then
+        if [ ! -f "uniprot_sprot_varsplic_${VERSION}.fasta" ]; then
+            log "Downloading uniprot_sprot_varsplic.fasta.gz (Swiss-Prot isoforms)..."
+            wget -q "${FTP_BASE}/uniprot_sprot_varsplic.fasta.gz" -O "uniprot_sprot_varsplic_${VERSION}.fasta.gz"
+            gunzip -k "uniprot_sprot_varsplic_${VERSION}.fasta.gz"
+        else
+            log "Isoform FASTA already exists, skipping download"
+        fi
     fi
 fi
 
@@ -165,6 +181,19 @@ java -cp "$JAR_PATH" org.proteininformationresource.peptidematch.cli.PeptideMatc
     --index-name "$INDEX_NAME" \
     --batch-size 5000 \
     --shards "$SHARDS" --replicas "$REPLICAS"
+
+# Step 3b: Index Swiss-Prot isoforms. The production service returns isoform accessions
+# (e.g. P63038-2) even for Swiss-Prot-only searches, so they are part of the index.
+if [ "$INCLUDE_ISOFORMS" = true ]; then
+    log "Step 3b: Indexing Swiss-Prot isoforms..."
+    java -cp "$JAR_PATH" org.proteininformationresource.peptidematch.cli.PeptideMatchCMD \
+    index \
+    -d "uniprot_sprot_varsplic_${VERSION}.fasta" \
+    --source sp \
+    --index-name "$INDEX_NAME" \
+    --batch-size 5000 \
+    --shards "$SHARDS" --replicas "$REPLICAS"
+fi
 
 # Step 4: Index TrEMBL data
 log "Step 4: Indexing TrEMBL data..."

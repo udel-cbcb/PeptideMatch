@@ -58,7 +58,7 @@ public class MatchResource {
 	@Consumes(MediaType.APPLICATION_FORM_URLENCODED)
 	public Response postQuery(@Context HttpServletRequest request,
 			@Context UriInfo uriInfo, @FormParam("peps") String peps, @FormParam("taxIds") String taxIds,
-			@FormParam("lEQi") String lEQi, @FormParam("swissprot") String swissprot,
+			@FormParam("lEQi") String lEQi, @FormParam("swissprot") String swissprot, @FormParam("spOnly") String spOnly,
 			@FormParam("isoform") String isoform, @FormParam("format") String format,
 			@FormParam("index") String indexName) {
 		logger.info("POST query received: " + peps + " " + taxIds + " " + lEQi + " " + swissprot + " " + isoform + " " + format + " " + indexName);
@@ -96,7 +96,8 @@ public class MatchResource {
 		}
 
 		String spFilter = "N";
-		if(swissprot != null && (swissprot.toUpperCase().equals("Y") || swissprot.toUpperCase().equals("ON"))) {
+		// "spOnly" is the parameter name used by the production service; "swissprot" is also accepted.
+		if(isTrueFlag(spOnly) || isTrueFlag(swissprot)) {
 			spFilter = "Y";
 		}
 
@@ -127,6 +128,7 @@ public class MatchResource {
 		ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors
 				.newCachedThreadPool();
 		MatchService matchService = new MatchService(query, job, prop);
+		matchService.writeParameters();
 		executor.execute(matchService);
 		executor.shutdown();
 		return response;
@@ -143,6 +145,9 @@ public class MatchResource {
 	@Path("/jobs/{jobId}/{format}")
 	public Response getJobStatusWithFormat(@PathParam("jobId") String jobId,
 			@Context UriInfo uriInfo, @PathParam("format") String format) {
+		if ("parameters".equals(format)) {
+			return getJobParameters(jobId, uriInfo);
+		}
 		Properties prop = getProperties();
 		//String cwd = prop.getProperty("workdir") + File.separator + jobId;
 		String workDir = prop.getProperty("workdir");
@@ -250,6 +255,35 @@ public class MatchResource {
 			logger.error(reportFile + " does not exist");
 			Response response = Response.status(404).build();
 			return response;
+		}
+	}
+
+	private static boolean isTrueFlag(String value) {
+		return value != null && (value.equalsIgnoreCase("Y") || value.equalsIgnoreCase("ON"));
+	}
+
+	/** GET /jobs/{jobId}/parameters: the query parameters of a job, as plain text. */
+	private Response getJobParameters(String jobId, UriInfo uriInfo) {
+		if (jobId == null || jobId.length() < 10) {
+			return Response.status(404).build();
+		}
+		String workDir = getProperties().getProperty("workdir");
+		File jobDir = new File(workDir + File.separator + jobId.substring(2, 10) + File.separator + jobId);
+		if (!jobDir.exists()) {
+			// Same as the production service: an unknown job is treated as not started yet.
+			URI jobUri = UriBuilder.fromUri(uriInfo.getBaseUri()).path("jobs").path(jobId).build();
+			return Response.seeOther(jobUri).header("Retry-After", 30).build();
+		}
+		File f = new File(jobDir, "parameters.txt");
+		if (!f.exists()) {
+			return Response.status(404).build();
+		}
+		try {
+			String text = new String(Files.readAllBytes(f.toPath()));
+			return Response.ok(text, MediaType.TEXT_PLAIN).build();
+		} catch (IOException e) {
+			logger.error("Cannot read " + f, e);
+			return Response.status(500).build();
 		}
 	}
 

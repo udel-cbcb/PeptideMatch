@@ -187,4 +187,75 @@ class MatchServiceIntegrationTest {
         assertTrue(result.startsWith("["), "JSON result should start with array");
         assertTrue(result.contains("\"ac\""), "JSON should contain ac field");
     }
+
+    // ---- Compatibility with the production service (https://peptidesearch.uniprot.org/asyncrest/) ----
+
+    /** POSTs a form to /asyncrest/ and returns the job URL from the Location header. */
+    private static String submit(String formData) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(baseUrl + "/asyncrest/").openConnection();
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        conn.setDoOutput(true);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(formData.getBytes(StandardCharsets.UTF_8));
+        }
+        assertEquals(202, conn.getResponseCode());
+        String location = conn.getHeaderField("Location");
+        conn.disconnect();
+        assertNotNull(location);
+        return location;
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(false);
+        int code = conn.getResponseCode();
+        assertEquals(200, code, "GET " + url);
+        assertTrue(conn.getContentType().startsWith("text/plain"), conn.getContentType());
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(line);
+            }
+            return sb.toString();
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    @Test
+    @Order(20)
+    void testParametersEndpointMatchesProductionFormat() throws Exception {
+        String job = submit("peps=VWLRRCT%0AMKTAYIAK&taxIds=9606&lEQi=on&spOnly=on");
+        assertEquals("QueryPetides:VWLRRCT,MKTAYIAK\nTaxonIds:9606\nlEqi:Y\nswissProtOnly:Y",
+                get(job + "/parameters"));
+    }
+
+    @Test
+    @Order(21)
+    void testSpOnlyParameter() throws Exception {
+        assertTrue(get(submit("peps=VWLRRCT&spOnly=on") + "/parameters").endsWith("swissProtOnly:Y"));
+        assertTrue(get(submit("peps=VWLRRCT&spOnly=Y") + "/parameters").endsWith("swissProtOnly:Y"));
+        assertTrue(get(submit("peps=VWLRRCT") + "/parameters").endsWith("swissProtOnly:N"));
+    }
+
+    @Test
+    @Order(22)
+    void testSwissprotParameterStillAccepted() throws Exception {
+        assertTrue(get(submit("peps=VWLRRCT&swissprot=Y") + "/parameters").endsWith("swissProtOnly:Y"));
+    }
+
+    @Test
+    @Order(23)
+    void testParametersForUnknownJobIsSeeOther() throws Exception {
+        String url = baseUrl + "/asyncrest/jobs/PM20260101" + "0".repeat(32) + "/parameters";
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(false);
+        assertEquals(303, conn.getResponseCode());
+        assertEquals("30", conn.getHeaderField("Retry-After"));
+        conn.disconnect();
+    }
 }

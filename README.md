@@ -129,7 +129,7 @@ cp peptidematchwses/target/peptidematchws.war $CATALINA_HOME/webapps/peptidematc
 
 ```bash
 curl -X POST 'localhost:9090/peptidematchws/asyncrest' \
-  -d 'peps=VWLRRCT&swissprot=Y&format=json'
+  -d 'peps=VWLRRCT&spOnly=on&format=json'
 ```
 
 **Parameters:**
@@ -137,11 +137,13 @@ curl -X POST 'localhost:9090/peptidematchws/asyncrest' \
 |-----------|-------------|
 | `peps` | Peptide sequence(s), comma separated |
 | `taxIds` | Taxonomy ID(s), comma separated |
-| `lEQi` | `Y` to enable L/I equivalence |
-| `swissprot` | `Y` for Swiss-Prot only |
+| `lEQi` | `on` or `Y` to enable L/I equivalence |
+| `spOnly` | `on` or `Y` for Swiss-Prot only (the parameter name used by the production service; `swissprot` is accepted as an alias) |
 | `isoform` | `Y` to include isoforms |
 | `format` | `ac` for accessions, `json` for full JSON |
 | `index` | Index name (default: `peptidematch_current`) |
+
+The request and response conventions (`peps`, `taxIds`, `lEQi`, `spOnly`, the 202/303/200 job flow and `GET /jobs/{jobId}/parameters`) follow the production service, so clients written for it work against the OpenSearch and Elasticsearch web services unchanged. See [Compatibility with the production service](docs/opensearch-guide.md#compatibility-with-the-production-service).
 
 ### Check Job Status
 

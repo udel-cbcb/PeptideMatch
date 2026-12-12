@@ -69,7 +69,7 @@ public class OSIndexer {
         return indexName;
     }
 
-    /** Number of primary shards used when the index is created (default 16). */
+    /** Number of primary shards used when the index is created (default: 8). */
     public void setShards(int shards) {
         if (shards < 1) {
             throw new IllegalArgumentException("shards must be at least 1: " + shards);
@@ -420,7 +420,7 @@ public class OSIndexer {
      *   --delete-existing   Delete and recreate the index before indexing
      *   --batch-size N      Bulk batch size (default: 5000)
      *   --optimize          Force merge index after indexing
-     *   --shards N          Primary shards for a new index (default: 16)
+     *   --shards N          Primary shards for a new index (default: 8)
      *   --replicas N        Replicas per primary shard for a new index (default: 1)
      */
     public static void main(String[] args) throws Exception {
@@ -429,7 +429,7 @@ public class OSIndexer {
             System.err.println("  --delete-existing   Delete and recreate index");
             System.err.println("  --batch-size N      Bulk batch size (default: 5000)");
             System.err.println("  --optimize          Force merge after indexing");
-            System.err.println("  --shards N          Primary shards for a new index (default: 16)");
+            System.err.println("  --shards N          Primary shards for a new index (default: 8)");
             System.err.println("  --replicas N        Replicas per primary shard for a new index (default: 1)");
             System.exit(1);
         }

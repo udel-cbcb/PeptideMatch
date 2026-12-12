@@ -76,6 +76,27 @@ public class MatchService implements Runnable {
 		this.configuration = configuration;
 	}
 
+	/**
+	 * Writes the job's query parameters to parameters.txt in the job directory, in the
+	 * format served by GET /jobs/{jobId}/parameters (same as the production service,
+	 * including the "QueryPetides" spelling). Call before the job is started.
+	 */
+	public void writeParameters() {
+		String workDir = this.configuration.getProperty("workdir");
+		String cwd = workDir + File.separator + job.getJobId().substring(2, 10) + File.separator + job.getJobId();
+		new File(cwd).mkdirs();
+		StringBuilder taxa = new StringBuilder();
+		for (Integer t : query.getTaxIds()) {
+			if (taxa.length() > 0) taxa.append(",");
+			taxa.append(t);
+		}
+		String text = "QueryPetides:" + String.join(",", query.getPeps()) + "\n"
+				+ "TaxonIds:" + taxa + "\n"
+				+ "lEqi:" + ("Y".equals(query.getlEqi()) ? "Y" : "N") + "\n"
+				+ "swissProtOnly:" + ("Y".equals(query.getSwissprot()) ? "Y" : "N");
+		writeToFile(cwd + File.separator + "parameters.txt", text);
+	}
+
 	@Override
 	public void run() {
 		try {
