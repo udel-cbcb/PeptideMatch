@@ -65,7 +65,7 @@ mvn clean package -DskipTests
 ### 3. Download Data
 
 ```bash
-./update-index.sh --version 2026_03
+./update-index-es.sh --version 2026_03
 ```
 
 ### 4. Index Data
@@ -170,7 +170,10 @@ PeptideMatch/
 │   ├── elasticsearch-guide.md
 │   ├── opensearch-guide.md
 │   └── migration-plan.md
-└── update-index.sh          # Automated index update script
+├── update-index-es.sh       # Automated index update script (Elasticsearch)
+├── update-index-os.sh       # Automated index update script (OpenSearch)
+├── reindex-es.sh            # Re-index into the default index (Elasticsearch)
+└── reindex-os.sh            # Re-index into the default index (OpenSearch)
 ```
 
 ## Modules

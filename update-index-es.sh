@@ -1,16 +1,16 @@
 #!/bin/bash
-# update-index.sh - Zero-downtime UniProt index update using index aliases
+# update-index-es.sh - Zero-downtime UniProt index update using index aliases
 #
 # This script downloads the latest UniProt release, creates a new index,
 # and swaps the alias to point to the new index without downtime.
 #
-# Usage: ./update-index.sh [--version YYYY_MM] [--dry-run] [--skip-download]
+# Usage: ./update-index-es.sh [--version YYYY_MM] [--dry-run] [--skip-download]
 #
 # Examples:
-#   ./update-index.sh                    # Auto-detect latest version
-#   ./update-index.sh --version 2026_03  # Use specific version
-#   ./update-index.sh --dry-run          # Show what would be done
-#   ./update-index.sh --skip-download    # Skip download (use pre-existing files)
+#   ./update-index-es.sh                    # Auto-detect latest version
+#   ./update-index-es.sh --version 2026_03  # Use specific version
+#   ./update-index-es.sh --dry-run          # Show what would be done
+#   ./update-index-es.sh --skip-download    # Skip download (use pre-existing files)
 
 set -euo pipefail
 

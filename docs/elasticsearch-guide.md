@@ -255,7 +255,7 @@ PeptideMatch supports zero-downtime index updates using Elasticsearch aliases. W
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │  1. DOWNLOAD                                                    │
-│  ./update-index.sh --version 2026_04                            │
+│  ./update-index-es.sh --version 2026_04                            │
 │  → Downloads FASTA files to data/inputs/                        │
 └─────────────────────────────────────────────────────────────────┘
                               ↓
@@ -313,20 +313,20 @@ PeptideMatch supports zero-downtime index updates using Elasticsearch aliases. W
 
 ### Automated Update Script
 
-The `update-index.sh` script downloads files to `data/inputs/` with version suffix (e.g., `uniprot_sprot_2026_04.fasta`):
+The `update-index-es.sh` script downloads files to `data/inputs/` with version suffix (e.g., `uniprot_sprot_2026_04.fasta`):
 
 ```bash
 # Auto-detect latest version and update
-./update-index.sh
+./update-index-es.sh
 
 # Use specific version
-./update-index.sh --version 2026_04
+./update-index-es.sh --version 2026_04
 
 # Preview what would be done (dry run)
-./update-index.sh --dry-run
+./update-index-es.sh --dry-run
 
 # Skip download (use pre-existing files)
-./update-index.sh --version 2026_04 --skip-download
+./update-index-es.sh --version 2026_04 --skip-download
 ```
 
 **Downloaded files location:**
@@ -339,7 +339,7 @@ The `update-index.sh` script downloads files to `data/inputs/` with version suff
 
 ```bash
 cd /data/chenc/2026/PeptideMatch
-./update-index.sh --version 2026_04
+./update-index-es.sh --version 2026_04
 ```
 
 #### Step 2: Index Data

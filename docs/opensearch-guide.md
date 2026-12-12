@@ -132,7 +132,7 @@ The `_aliases`, `_cat`, `_forcemerge` and index-creation REST endpoints are the 
 
 ### Scripts
 
-`update-index-os.sh` and `reindex-os.sh` are the OpenSearch versions of `update-index.sh` and `reindex.sh` (which remain for Elasticsearch).
+`update-index-os.sh` and `reindex-os.sh` are the OpenSearch versions of `update-index-es.sh` and `reindex-es.sh` (which remain for Elasticsearch).
 
 ```bash
 ./update-index-os.sh --version 2026_06            # download, index, merge, swap alias, prune old indexes
