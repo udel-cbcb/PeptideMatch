@@ -168,6 +168,7 @@ PeptideMatch/
 ├── peptidematchapi2os/      # API v2 module (OpenSearch)
 ├── docs/                    # Documentation
 │   ├── elasticsearch-guide.md
+│   ├── opensearch-guide.md
 │   └── migration-plan.md
 └── update-index.sh          # Automated index update script
 ```
@@ -210,6 +211,7 @@ mvn test -Dtest=MatchServiceIntegrationTest -Dws.port=9090
 ## Documentation
 
 - [Elasticsearch Guide](docs/elasticsearch-guide.md) - Full API docs, update workflow, configuration
+- [OpenSearch Guide](docs/opensearch-guide.md) - Running the OpenSearch modules
 - [Migration Plan](docs/migration-plan.md) - Solr to Elasticsearch migration details
 
 ## Publication

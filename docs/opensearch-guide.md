@@ -1,0 +1,188 @@
+# PeptideMatch OpenSearch Guide
+
+PeptideMatch can run on OpenSearch as an alternative to Elasticsearch. This guide covers the OpenSearch-specific parts: running the server, building, configuring, and using the OpenSearch modules. Everything that does not depend on the search engine (data preparation, index versioning, alias swaps, the REST API and response formats) works as described in the [Elasticsearch Guide](elasticsearch-guide.md); that guide is the reference for those topics.
+
+> **Status:** the OpenSearch modules compile and their unit tests pass. They have not yet been exercised against a running OpenSearch cluster, so run the integration tests (below) against your own cluster before relying on them in production.
+
+## Modules
+
+| Module | Artifact | Replaces |
+|--------|----------|----------|
+| `opensearch` | `peptidematch-opensearch` | `elasticsearch` (indexer, search service, CLI) |
+| `peptidematchwsos` | `PeptideMatchWSAsync-OS` (WAR `peptidematchws.war`) | `peptidematchwses` (async REST web service) |
+| `peptidematchapi2os` | `peptidematchapi2os` (WAR) | `peptidematchapi2es` (API v2) |
+| `peptidematch_async_rest_client_os` | `PeptideMatchAsyncRESTClient-OS` | `peptidematch_async_rest_client_es` (identical client; it only talks to the REST service) |
+
+All of them use the [`opensearch-java`](https://github.com/opensearch-project/opensearch-java) 2.19.0 client over Apache HttpClient 5. `peptidematchwsos` and `peptidematchapi2os` contain their own copy of the search code (`OSClientFactory`, `OSSearchService`) and do **not** depend on the `opensearch` module, so they can be built independently. The `opensearch` module keeps the same package layout as `elasticsearch`, with the classes renamed `OSClientFactory`, `OSSearchService` and `OSIndexer`.
+
+Do not put the `elasticsearch` and `opensearch` jars on the same classpath.
+
+## Prerequisites
+
+- Java 17+
+- Maven 3.6+
+- Docker (for OpenSearch), or an existing OpenSearch 2.x cluster
+
+## Running OpenSearch with Docker
+
+```bash
+docker run -d \
+  --name peptidematch-os \
+  -p 9200:9200 -p 9600:9600 \
+  -e "discovery.type=single-node" \
+  -e "DISABLE_SECURITY_PLUGIN=true" \
+  -e "OPENSEARCH_JAVA_OPTS=-Xms16g -Xmx16g" \
+  -v $(pwd)/data/os-data:/usr/share/opensearch/data \
+  opensearchproject/opensearch:2.19.0
+```
+
+`DISABLE_SECURITY_PLUGIN=true` is for local development only (plain HTTP, no authentication). For a secured cluster, leave it out, set `OPENSEARCH_INITIAL_ADMIN_PASSWORD`, and configure `https` and credentials as described under Configuration.
+
+Check that it is up:
+
+```bash
+curl localhost:9200
+```
+
+## Building
+
+```bash
+# Indexer, search service and CLI (shaded jar with main class PeptideMatchCMD)
+cd opensearch && mvn clean package -DskipTests
+# -> opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar
+
+# Web service WAR
+cd peptidematchwsos && mvn clean package -DskipTests
+# -> peptidematchwsos/target/peptidematchws.war
+
+# API v2 WAR
+cd peptidematchapi2os && mvn clean package
+```
+
+## Configuration
+
+Each module reads `opensearch.properties` from its classpath (`src/main/resources/opensearch.properties`). All keys are optional; without the file the client connects to `http://localhost:9200` with no authentication.
+
+```properties
+opensearch.host=localhost
+opensearch.port=9200
+opensearch.scheme=http
+# opensearch.username=
+# opensearch.password=
+```
+
+Credentials are only sent when both username and password are set. Timeouts are fixed in `OSClientFactory`: 30 s to connect, 10 min for a response (long enough for large `search_after` pages).
+
+The web service additionally reads `config.properties` for `workdir` and `numberperpage`, and chooses its index in this order: the `-Dindex.name=...` system property, the `index` form parameter on the request, then the default alias `peptidematch_current`.
+
+## Index Mapping
+
+The OpenSearch index uses the **same mapping** as the Elasticsearch one, defined in `IndexConfig.getIndexMapping()`:
+
+- `originalSeq` is a `text` field analyzed with `peptide_ngram` (3-gram tokenizer, lowercase).
+- `originalSeq.ltoi` is a sub-field whose analyzer adds an `L => I` character filter, used for isobaric Leu/Ile matching.
+- All other fields (`ac`, `proteinID`, `proteinName`, `organismName`, `organismID`, `geneName`, `sptr`, `isoform`, ...) are `keyword`.
+- Peptides are matched with a `match_phrase` query using the `peptide_ngram` analyzer, with `term`/`terms`/`bool` filters for taxonomy, Swiss-Prot and isoform options.
+
+The mapping JSON is parsed by `OSIndexer.buildCreateRequest(...)`, which builds the create-index request from its `settings` and `mappings` sections. An index created by the Elasticsearch indexer cannot simply be copied to OpenSearch (the on-disk formats differ); re-index from the FASTA files.
+
+## CLI Usage
+
+Options are the same as the Elasticsearch CLI.
+
+```bash
+JAR=opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar
+MAIN=org.proteininformationresource.peptidematch.cli.PeptideMatchCMD
+
+# Index Swiss-Prot into a versioned index
+java -cp $JAR $MAIN index \
+  -d data/inputs/uniprot_sprot_2026_03.fasta \
+  --source sp \
+  --index-name peptidematch_2026_03
+
+# Index TrEMBL (long running)
+nohup java -cp $JAR $MAIN index \
+  -d data/inputs/uniprot_trembl_2026_03.fasta \
+  --source tr --batch-size 10000 \
+  --index-name peptidematch_2026_03 \
+  > logs/trembl-2026_03.log 2>&1 &
+
+# Query
+java -cp $JAR $MAIN query -q VWLRRCT -o out.txt --index-name peptidematch_2026_03
+java -cp $JAR $MAIN query -q VWLRRCT -e -o out.txt      # L/I equivalence
+java -cp $JAR $MAIN query -Q peptides.fasta -o out.txt  # from a FASTA file
+```
+
+`index` options: `-d/--dataFile`, `--source sp|tr`, `--index-name`, `--delete-existing`, `--batch-size N`. `query` options: `-q`, `-Q`, `-o`, `-e` (L/I), `-l` (list input), `--size N`, `--index-name`.
+
+## Versioned Indexes and Aliases
+
+Zero-downtime updates work as for Elasticsearch: index into a new `peptidematch_YYYY_MM` index, validate it, then swap the `peptidematch_current` alias with `POST /_aliases`.
+
+```bash
+curl -X POST 'localhost:9200/_aliases' -H 'Content-Type: application/json' -d '{
+  "actions": [
+    { "remove": { "index": "peptidematch_2026_03", "alias": "peptidematch_current" }},
+    { "add":    { "index": "peptidematch_2026_06", "alias": "peptidematch_current" }}
+  ]
+}'
+```
+
+The `_aliases`, `_cat`, `_forcemerge` and index-creation REST endpoints are the same in OpenSearch, so the curl commands in the Elasticsearch guide apply unchanged.
+
+`update-index.sh` and `reindex.sh` still point at the Elasticsearch jar (`elasticsearch/target/peptidematch-elasticsearch-1.0.0-SNAPSHOT.jar`) and use `ES_HOST`. To use them with OpenSearch, change `JAR_PATH`/`JAR` to the `peptidematch-opensearch` jar and set `ES_HOST` to your OpenSearch host.
+
+## Web Service (peptidematchwsos)
+
+```bash
+# Development (Jetty, http://localhost:9090/peptidematchws/)
+cd peptidematchwsos && mvn jetty:run
+
+# Production (Tomcat 10+; the WAR uses jakarta.servlet)
+cp peptidematchwsos/target/peptidematchws.war $CATALINA_HOME/webapps/peptidematch.war
+```
+
+The endpoints, parameters and response formats are identical to the Elasticsearch service:
+
+```bash
+curl -X POST 'localhost:9090/peptidematchws/asyncrest' \
+  -d 'peps=VWLRRCT&swissprot=Y&format=json'
+```
+
+## Programmatic Use
+
+```java
+OpenSearchClient client = OSClientFactory.createClient();          // reads opensearch.properties
+OSSearchService search = new OSSearchService(client, "peptidematch_current");
+
+OSSearchService.SearchResult r = search.searchByPeptide(
+        "VWLRRCT", "9606", "Y", "N", "N", 0, 100, "ac_asc");
+r.totalFound();   // total matches
+r.hits();         // list of document maps
+r.sortValues();   // sort values of the last hit, as strings, for searchAfter(...)
+```
+
+Differences from `ESSearchService` that matter to callers:
+
+- `SearchResult.sortValues()` is a `List<String>` (the OpenSearch 2.x client returns sort values as strings), and `searchAfter(...)` takes that list directly. In the Elasticsearch service it is a `List<FieldValue>`.
+- `sortBy` accepts `ac`, `proteinID`, `proteinName`, `organismName` or `length`, each with `_asc` or `_desc`; anything else sorts by `ac` ascending.
+
+## Running Tests
+
+```bash
+# Unit tests (no server needed)
+cd opensearch && mvn test -Dtest='OSIndexerTest,IndexConfigTest,NGramAnalyzerTest,MatchPositionFinderTest,OSClientFactoryTest'
+
+# Integration tests (need OpenSearch on localhost:9200)
+mvn test -Dtest=OSSearchIntegrationTest
+mvn test -Dtest=FastaVsIndexTest -Dtest.index=peptidematch_2026_03
+
+# Web service integration test (needs the service running)
+cd peptidematchwsos && mvn test -Dtest=MatchServiceIntegrationTest -Dws.port=9090
+```
+
+A plain `mvn test` runs everything, so the integration tests fail with "Connection refused" when no server is running.
+
+## Known Pitfall: Jackson Versions
+
+`opensearch-java` pulls in an older `jackson-core` than the `jackson-databind` 2.18.x these modules use, and mixing them fails at runtime with `NoSuchMethodError` on `ParserMinimalBase`. Each OpenSearch module therefore pins `jackson-core` to the same version as `jackson-databind`. Keep the two in step when upgrading.
