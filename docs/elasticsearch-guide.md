@@ -2,6 +2,8 @@
 
 This document describes how to use the ElasticSearch-based PeptideMatch implementation, which replaces the legacy Solr 3.5 and Lucene 4.6 backends.
 
+> **Using OpenSearch instead?** The `opensearch`, `peptidematchwsos`, `peptidematchapi2os` and `peptidematch_async_rest_client_os` modules provide the same functionality on OpenSearch 2.x, with matching scripts (`update-index-os.sh`, `reindex-os.sh`). See the [OpenSearch Guide](opensearch-guide.md) for the differences; the data preparation, index update workflow and REST API described below apply to both.
+
 ## Prerequisites
 
 - Java 17+
