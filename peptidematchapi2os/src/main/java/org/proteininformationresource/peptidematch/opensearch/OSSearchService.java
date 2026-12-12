@@ -23,6 +23,34 @@ public class OSSearchService {
 
     public static final String DEFAULT_INDEX = "peptidematch";
 
+    /** Default for the max_concurrent_shard_requests search parameter. */
+    public static final long DEFAULT_MAX_CONCURRENT_SHARD_REQUESTS = 8L;
+
+    /**
+     * Shard requests a single search sends in parallel per node. Override with the system property
+     * {@code max.concurrent.shard.requests} (-Dmax.concurrent.shard.requests=N) or the environment
+     * variable MAX_CONCURRENT_SHARD_REQUESTS. Invalid or non-positive values fall back to the default.
+     */
+    static final long MAX_CONCURRENT_SHARD_REQUESTS = resolveMaxConcurrentShardRequests();
+
+    private static long resolveMaxConcurrentShardRequests() {
+        String v = System.getProperty("max.concurrent.shard.requests");
+        if (v == null || v.trim().isEmpty()) {
+            v = System.getenv("MAX_CONCURRENT_SHARD_REQUESTS");
+        }
+        if (v != null && !v.trim().isEmpty()) {
+            try {
+                long n = Long.parseLong(v.trim());
+                if (n > 0) {
+                    return n;
+                }
+            } catch (NumberFormatException ignored) {
+                // fall through to the default
+            }
+        }
+        return DEFAULT_MAX_CONCURRENT_SHARD_REQUESTS;
+    }
+
     private final OpenSearchClient client;
     private final String indexName;
 
@@ -82,6 +110,7 @@ public class OSSearchService {
         BoolQuery query = buildQuery(peptide, taxonids, swissprot, isoform, leqi);
         SearchRequest.Builder sb = new SearchRequest.Builder()
                 .index(indexName)
+                .maxConcurrentShardRequests(MAX_CONCURRENT_SHARD_REQUESTS)
                 .query(q -> q.bool(query))
                 .size(size > 0 ? size : 10000)
                 .trackTotalHits(t -> t.enabled(true));
