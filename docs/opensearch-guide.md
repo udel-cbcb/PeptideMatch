@@ -2,7 +2,7 @@
 
 PeptideMatch can run on OpenSearch as an alternative to Elasticsearch. This guide covers the OpenSearch-specific parts: running the server, building, configuring, and using the OpenSearch modules. Everything that does not depend on the search engine (data preparation, index versioning, alias swaps, the REST API and response formats) works as described in the [Elasticsearch Guide](elasticsearch-guide.md); that guide is the reference for those topics.
 
-> **Status:** the OpenSearch modules compile and their unit tests pass. They have not yet been exercised against a running OpenSearch cluster, so run the integration tests (below) against your own cluster before relying on them in production.
+> **Status:** tested against OpenSearch 2.19.0 (single node, security disabled): the `opensearch` module's unit and integration tests, CLI indexing and querying (including L/I equivalence), `update-index-os.sh` and `reindex-os.sh`, the `peptidematchwsos` integration tests through an alias, and `peptidematchapi2os` searches. This was on a three-protein FASTA, not a full UniProt release, and not on a multi-node or secured cluster, so check performance and authentication settings on your own deployment.
 
 ## Modules
 
@@ -130,7 +130,23 @@ curl -X POST 'localhost:9200/_aliases' -H 'Content-Type: application/json' -d '{
 
 The `_aliases`, `_cat`, `_forcemerge` and index-creation REST endpoints are the same in OpenSearch, so the curl commands in the Elasticsearch guide apply unchanged.
 
-`update-index.sh` and `reindex.sh` still point at the Elasticsearch jar (`elasticsearch/target/peptidematch-elasticsearch-1.0.0-SNAPSHOT.jar`) and use `ES_HOST`. To use them with OpenSearch, change `JAR_PATH`/`JAR` to the `peptidematch-opensearch` jar and set `ES_HOST` to your OpenSearch host.
+### Scripts
+
+`update-index-os.sh` and `reindex-os.sh` are the OpenSearch versions of `update-index.sh` and `reindex.sh` (which remain for Elasticsearch).
+
+```bash
+./update-index-os.sh --version 2026_06            # download, index, merge, swap alias, prune old indexes
+./update-index-os.sh --version 2026_06 --dry-run
+./update-index-os.sh --version 2026_06 --skip-download
+./reindex-os.sh                                   # index Swiss-Prot and TrEMBL into the default index
+```
+
+Differences from the Elasticsearch scripts:
+
+- They use `opensearch/target/peptidematch-opensearch-1.0.0-SNAPSHOT.jar` (found relative to the script).
+- Settings can be overridden from the environment: `OS_HOST` (default `localhost:9200`), `ALIAS_NAME`, `DATA_DIR`, `JAR_PATH` for `update-index-os.sh`; `JAR`, `SPROT`, `TREMBL`, `LOG` for `reindex-os.sh`.
+- `update-index-os.sh` no longer creates the index with `curl` from a mapping file (`index-mapping.json` does not exist in the repository). The indexer creates the index from `IndexConfig.getIndexMapping()` on the first `index` run.
+- `update-index-os.sh` still uses `grep -oP` to auto-detect the UniProt version, which needs GNU grep; on macOS pass `--version` explicitly.
 
 ## Web Service (peptidematchwsos)
 
