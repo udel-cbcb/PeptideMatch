@@ -1,0 +1,244 @@
+package org.proteininformationresource.peptidematch;
+
+import org.opensearch.client.opensearch.OpenSearchClient;
+import org.opensearch.client.opensearch.core.GetResponse;
+import org.opensearch.client.opensearch.core.SearchResponse;
+import org.opensearch.client.opensearch.core.search.Hit;
+import org.junit.jupiter.api.*;
+import org.proteininformationresource.peptidematch.config.OSClientFactory;
+import org.proteininformationresource.peptidematch.config.IndexConfig;
+import org.proteininformationresource.peptidematch.indexer.OSIndexer;
+import org.proteininformationresource.peptidematch.search.OSSearchService;
+import org.proteininformationresource.peptidematch.search.OSSearchService.SearchResult;
+import org.proteininformationresource.peptidematch.search.MatchPositionFinder;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Integration tests against a real OpenSearch instance.
+ * Requires OpenSearch running on localhost:9200 (or set OS_HOST/OS_PORT).
+ *
+ * Uses a separate test index to avoid interfering with production data.
+ * To test against production alias, set system property: -Dtest.index=peptidematch_current
+ *
+ * Run with: mvn test -Dtest=OSSearchIntegrationTest -DfailIfNoTests=false
+ */
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class OSSearchIntegrationTest {
+
+    private static OpenSearchClient client;
+    private static OSSearchService searchService;
+    private static final String TEST_INDEX_NAME = System.getProperty("test.index", IndexConfig.INDEX_NAME + "_test");
+    private static final String TEST_AC = "P12345";
+    private static final String TEST_SEQ = "MKTIIALSYIFCLVFA";
+
+    @BeforeAll
+    static void setUp() throws IOException {
+        client = OSClientFactory.createClient();
+        searchService = new OSSearchService(client, TEST_INDEX_NAME);
+
+        // Delete test index if exists
+        try {
+            client.indices().delete(d -> d.index(TEST_INDEX_NAME));
+        } catch (Exception e) {
+            // index didn't exist, fine
+        }
+
+        // Create test index with mapping
+        String mappingJson = IndexConfig.getIndexMapping();
+        client.indices().create(OSIndexer.buildCreateRequest(TEST_INDEX_NAME, mappingJson, client));
+    }
+
+    @AfterAll
+    static void tearDown() throws IOException {
+        if (client != null) {
+            try {
+                client.indices().delete(d -> d.index(TEST_INDEX_NAME));
+            } catch (Exception e) {
+                // ignore
+            }
+            client._transport().close();
+        }
+    }
+
+    private Map<String, Object> buildTestDoc(String ac, String seq, String sptr) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("ac", ac);
+        doc.put("proteinID", ac + "_HUMAN");
+        doc.put("proteinName", "Test protein " + ac);
+        doc.put("originalSeq", seq);
+        doc.put("length", seq.length());
+        doc.put("organismName", "Homo sapiens");
+        doc.put("organismID", "9606");
+        doc.put("geneName", "TP" + ac);
+        doc.put("proteinEvidence", "1");
+        doc.put("sequenceVersion", "1");
+        doc.put("sptr", sptr);
+        doc.put("isoform", "N");
+        doc.put("boost", 1.0f);
+        return doc;
+    }
+
+    @Test
+    @Order(1)
+    void testIndexAndRetrieveDocument() throws IOException {
+        Map<String, Object> doc = buildTestDoc(TEST_AC, TEST_SEQ, "sp");
+
+        client.index(i -> i
+            .index(TEST_INDEX_NAME)
+            .id(TEST_AC)
+            .document(doc)
+        );
+
+        client.indices().refresh(r -> r.index(TEST_INDEX_NAME));
+
+        GetResponse<Map> response = client.get(g -> g
+            .index(TEST_INDEX_NAME)
+            .id(TEST_AC),
+            Map.class
+        );
+
+        assertTrue(response.found());
+        Map<String, Object> source = response.source();
+        assertEquals(TEST_AC, source.get("ac"));
+        assertEquals(TEST_SEQ, source.get("originalSeq"));
+        // L→I conversion is now handled by OpenSearch char_filter, not stored in document
+    }
+
+    @Test
+    @Order(2)
+    void testNGramSearch() throws IOException {
+        SearchResult result = searchService.searchByPeptide(
+            "IALS", "", "", "", "N", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0,
+            "Should find at least one match for peptide IALS");
+
+        boolean found = result.hits().stream()
+            .anyMatch(h -> TEST_AC.equals(h.get("ac")));
+        assertTrue(found, "Should find P12345 in search results");
+    }
+
+    @Test
+    @Order(3)
+    void testNGramSearchNoMatch() throws IOException {
+        SearchResult result = searchService.searchByPeptide(
+            "ZZZZZ", "", "", "", "N", 0, 10, "ac_asc");
+
+        assertEquals(0, result.totalFound(),
+            "Should not find any match for ZZZZZ");
+    }
+
+    @Test
+    @Order(4)
+    void testLeqiSearch() throws IOException {
+        Map<String, Object> doc2 = buildTestDoc("Q99999", "AAALLLAA", "sp");
+
+        client.index(i -> i.index(TEST_INDEX_NAME).id("Q99999").document(doc2));
+        client.indices().refresh(r -> r.index(TEST_INDEX_NAME));
+
+        SearchResult result = searchService.searchByPeptide(
+            "III", "", "", "", "Y", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0,
+            "Should find Q99999 when searching III with L/I equivalence");
+
+        boolean found = result.hits().stream()
+            .anyMatch(h -> "Q99999".equals(h.get("ac")));
+        assertTrue(found, "Q99999 should be in results for III with leqi=Y");
+    }
+
+    @Test
+    @Order(5)
+    void testMatchPositionFinderWithIndexedData() throws IOException {
+        SearchResult result = searchService.searchByPeptide(
+            "IALS", "", "", "", "N", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0);
+
+        for (Map<String, Object> hit : result.hits()) {
+            if (TEST_AC.equals(hit.get("ac"))) {
+                String seq = (String) hit.get("originalSeq");
+                List<MatchPositionFinder.MatchRange> matches =
+                    MatchPositionFinder.findMatches("IALS", seq, false);
+
+                assertFalse(matches.isEmpty(), "Should find match positions");
+                assertEquals(5, matches.get(0).start(), "IALS starts at position 5 in MKTIIALSYIFCLVFA");
+                assertEquals(8, matches.get(0).end());
+                break;
+            }
+        }
+    }
+
+    @Test
+    @Order(6)
+    void testIndexerWithRealFASTAFormat() throws IOException {
+        OSIndexer indexer = new OSIndexer(client);
+
+        String record = ">sp|INTTEST|INTTEST_TEST Integration test protein OS=Homo sapiens OX=9606 GN=INTTEST PE=1 SV=1\nMKTIIALSYIFCLVFA";
+
+        Map<String, Object> doc = indexer.parseRecord(record, "sp");
+        assertNotNull(doc);
+
+        client.index(i -> i
+            .index(TEST_INDEX_NAME)
+            .id((String) doc.get("ac"))
+            .document(doc)
+        );
+        client.indices().refresh(r -> r.index(TEST_INDEX_NAME));
+
+        SearchResult result = searchService.searchByPeptide(
+            "SYIFCL", "", "", "", "N", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0,
+            "Should find the indexed FASTA record");
+    }
+
+    @Test
+    @Order(7)
+    void testSearchByAc() throws IOException {
+        SearchResult result = searchService.searchById(TEST_AC);
+
+        assertTrue(result.totalFound() > 0);
+        assertEquals(TEST_AC, result.hits().get(0).get("ac"));
+    }
+
+    @Test
+    @Order(8)
+    void testCountByPeptide() throws IOException {
+        long count = searchService.countByPeptide(
+            "IALS", "", "", "", "N");
+
+        assertTrue(count > 0, "Count should be > 0 for IALS");
+    }
+
+    @Test
+    @Order(9)
+    void testSearchWithOrganismFilter() throws IOException {
+        SearchResult result = searchService.searchByPeptide(
+            "IALS", "9606", "", "", "N", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0);
+        for (Map<String, Object> hit : result.hits()) {
+            assertEquals("9606", hit.get("organismID"));
+        }
+    }
+
+    @Test
+    @Order(10)
+    void testSearchWithSwissProtFilter() throws IOException {
+        SearchResult result = searchService.searchByPeptide(
+            "IALS", "", "Y", "", "N", 0, 10, "ac_asc");
+
+        assertTrue(result.totalFound() > 0);
+        for (Map<String, Object> hit : result.hits()) {
+            assertEquals("sp", hit.get("sptr"));
+        }
+    }
+}

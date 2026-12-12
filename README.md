@@ -162,6 +162,7 @@ PeptideMatch/
 │   ├── trembl-2026_03.log
 │   └── web-service.log
 ├── elasticsearch/           # ES module (indexer, search, CLI)
+├── opensearch/              # OpenSearch module (indexer, search, CLI)
 ├── peptidematchwses/        # Web service module (Elasticsearch)
 ├── peptidematchwsos/        # Web service module (OpenSearch)
 ├── peptidematchapi2os/      # API v2 module (OpenSearch)
@@ -173,16 +174,18 @@ PeptideMatch/
 
 ## Modules
 
-The current service runs on Elasticsearch; the `peptidematchwsos` and `peptidematchapi2os` modules are OpenSearch variants of the web service and API v2 that use the `opensearch-java` client and contain their own search code (they do not depend on the `elasticsearch` module). They query the same index mapping (the `peptide_ngram` analyzer and the `originalSeq.ltoi` sub-field), so an index built with the `elasticsearch` indexer's mapping can be served from OpenSearch. Connection settings are the `opensearch.*` keys in each module's `opensearch.properties`. Modules from the earlier Apache Solr/Lucene version are kept for reference; [docs/migration-plan.md](docs/migration-plan.md) describes the migration.
+The current service runs on Elasticsearch; the `opensearch`, `peptidematchwsos`, `peptidematchapi2os` and `peptidematch_async_rest_client_os` modules are OpenSearch variants of the indexer/CLI, web service, API v2 and REST client. They use the `opensearch-java` client; `peptidematchwsos` and `peptidematchapi2os` contain their own search code and do not depend on the `opensearch` (or `elasticsearch`) module. They query the same index mapping (the `peptide_ngram` analyzer and the `originalSeq.ltoi` sub-field), so an index built with the `elasticsearch` indexer's mapping can be served from OpenSearch. Connection settings are the `opensearch.*` keys in each module's `opensearch.properties`. Modules from the earlier Apache Solr/Lucene version are kept for reference; [docs/migration-plan.md](docs/migration-plan.md) describes the migration.
 
 | Module | Status | Description |
 |--------|--------|-------------|
 | `elasticsearch` | Current | Elasticsearch indexer, search service, CLI tools |
+| `opensearch` | Current (OpenSearch) | OpenSearch indexer, search service, CLI tools (`peptidematch-opensearch` jar) |
 | `peptidematchwses` | Current | Asynchronous RESTful web service (Jetty or Tomcat) |
 | `peptidematchapi2es` | Current | API v2 on the Elasticsearch backend |
 | `peptidematchwsos` | Current (OpenSearch) | Asynchronous RESTful web service on OpenSearch |
 | `peptidematchapi2os` | Current (OpenSearch) | API v2 on the OpenSearch backend |
 | `peptidematch_async_rest_client_es` | Current | Client for the asynchronous REST service |
+| `peptidematch_async_rest_client_os` | Current (OpenSearch) | Same client, built for the OpenSearch-based service |
 | `peptidematch_cmd` | Current | Stand-alone command-line tool for a user's own FASTA database (Lucene); see its [README](peptidematch_cmd/README.md) |
 | `create_data` | Data preparation | Perl scripts that build the sequence and taxonomy input files |
 | `peptidematch_web` | Legacy | Original web application (JSP, Solr) |
