@@ -1,5 +1,3 @@
 Manifest-Version: 1.0
-Built-By: chenc
-Build-Jdk: 1.8.0_60
-Created-By: Maven Integration for Eclipse
+Created-By: 21.0.7 (BellSoft)
 
