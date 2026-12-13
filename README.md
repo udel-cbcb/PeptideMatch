@@ -224,4 +224,9 @@ Chuming Chen; Zhiwen Li; Hongzhan Huang; Baris E. Suzek; Cathy H. Wu; UniProt Co
 Bioinformatics 2013; doi: 10.1093/bioinformatics/btt484.
 
 ## License
-License: to be assigned (MIT intended)
+
+PeptideMatch is released under the [MIT License](LICENSE).
+
+Copyright (c) 2013-2026 Center for Bioinformatics and Computational Biology at University of Delaware.
+
+You are free to use, modify, and redistribute this software, including for commercial purposes, provided that the copyright notice and the license text are retained.
