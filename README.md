@@ -170,8 +170,7 @@ PeptideMatch/
 ├── peptidematchapi2os/      # API v2 module (OpenSearch)
 ├── docs/                    # Documentation
 │   ├── elasticsearch-guide.md
-│   ├── opensearch-guide.md
-│   └── migration-plan.md
+│   └── opensearch-guide.md
 ├── update-index-es.sh       # Automated index update script (Elasticsearch)
 ├── update-index-os.sh       # Automated index update script (OpenSearch)
 ├── reindex-es.sh            # Re-index into the default index (Elasticsearch)
@@ -180,7 +179,7 @@ PeptideMatch/
 
 ## Modules
 
-The current service runs on Elasticsearch; the `opensearch`, `peptidematchwsos`, `peptidematchapi2os` and `peptidematch_async_rest_client_os` modules are OpenSearch variants of the indexer/CLI, web service, API v2 and REST client. They use the `opensearch-java` client; `peptidematchwsos` and `peptidematchapi2os` contain their own search code and do not depend on the `opensearch` (or `elasticsearch`) module. They query the same index mapping (the `peptide_ngram` analyzer and the `originalSeq.ltoi` sub-field), so an index built with the `elasticsearch` indexer's mapping can be served from OpenSearch. Connection settings are the `opensearch.*` keys in each module's `opensearch.properties`. Modules from the earlier Apache Solr/Lucene version are kept for reference; [docs/migration-plan.md](docs/migration-plan.md) describes the migration.
+The current service runs on Elasticsearch; the `opensearch`, `peptidematchwsos`, `peptidematchapi2os` and `peptidematch_async_rest_client_os` modules are OpenSearch variants of the indexer/CLI, web service, API v2 and REST client. They use the `opensearch-java` client; `peptidematchwsos` and `peptidematchapi2os` contain their own search code and do not depend on the `opensearch` (or `elasticsearch`) module. They query the same index mapping (the `peptide_ngram` analyzer and the `originalSeq.ltoi` sub-field), so an index built with the `elasticsearch` indexer's mapping can be served from OpenSearch. Connection settings are the `opensearch.*` keys in each module's `opensearch.properties`. Modules from the earlier Apache Solr/Lucene version are kept for reference.
 
 | Module | Status | Description |
 |--------|--------|-------------|
@@ -217,7 +216,6 @@ mvn test -Dtest=MatchServiceIntegrationTest -Dws.port=9090
 
 - [Elasticsearch Guide](docs/elasticsearch-guide.md) - Full API docs, update workflow, configuration
 - [OpenSearch Guide](docs/opensearch-guide.md) - Running the OpenSearch modules
-- [Migration Plan](docs/migration-plan.md) - Solr to Elasticsearch migration details
 
 ## Publication
 
